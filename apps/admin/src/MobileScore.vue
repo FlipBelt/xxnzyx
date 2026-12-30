@@ -76,8 +76,10 @@
       <button type="button" class="mobile-link" @click="acceptVersion(true)">使用服务器记录</button>
       <button type="button" class="mobile-link" @click="acceptVersion(false)">已核对，继续编辑</button>
     </div>
+    <p v-if="hasRetiredQuantity" class="mobile-status">原记录中包含已停用道具；本次保存按当前规则将其数量计为 0。保存前请核对预计总分。</p>
+    <p v-if="!enabledItems.length" class="mobile-status" role="status">当前没有启用的计分道具，请管理员在活动设置中恢复数量上限。</p>
     <ul class="mobile-score-items">
-      <li v-for="item in config.score_items" :key="item.id" class="mobile-score-row">
+      <li v-for="item in enabledItems" :key="item.id" class="mobile-score-row">
         <div><label :for="`score-item-${item.id}`">{{ item.name }}</label><small>{{ item.points }} 分/件 · {{ item.max_quantity == null ? '不限' : `限 ${item.max_quantity} 件` }}</small></div>
         <button v-if="item.max_quantity === 1 && amount(item.id) <= 1" :id="`score-item-${item.id}`" type="button" class="mobile-toggle"
           :aria-pressed="amount(item.id) === 1" :aria-label="`计入${item.name}`" :disabled="locked" @click="setAmount(item.id, amount(item.id) ? '0' : '1')">
@@ -97,7 +99,7 @@
     </ul>
     <div class="mobile-score-footer">
       <span>预计 <strong>{{ total }}</strong> 分</span>
-      <button v-if="!submission || writing" type="button" class="mobile-primary" :disabled="writing || checking || needsReview || !online || !config.score_items.length" @click="save">
+      <button v-if="!submission || writing" type="button" class="mobile-primary" :disabled="writing || checking || needsReview || !online || !enabledItems.length" @click="save">
         {{ writing ? '正在保存…' : !online ? '离线 · 未提交' : total === 0 ? '保存 0 分' : '保存并录下一位' }}
       </button>
       <button v-else type="button" class="mobile-primary" :disabled="checking || !durable" @click="closeEditor(true)">保留待确认，查下一位</button>
@@ -139,8 +141,10 @@ let checkingBackground = false
 const locked = computed(() => writing.value || checking.value || Boolean(submission.value) || needsReview.value)
 const pendingCount = computed(() => drafts.value.filter((draft) => !confirmed.value[draft.registrationId]).length)
 const amount = (id: number) => Number(values.value[id]) || 0
-const total = computed(() => props.config.score_items.reduce((sum, item) => sum + amount(item.id) * item.points, 0))
-const invalidItem = computed(() => props.config.score_items.find((item) => {
+const enabledItems = computed(() => props.config.score_items.filter((item) => item.max_quantity !== 0))
+const hasRetiredQuantity = computed(() => props.config.score_items.some((item) => item.max_quantity === 0 && amount(item.id) > 0))
+const total = computed(() => enabledItems.value.reduce((sum, item) => sum + amount(item.id) * item.points, 0))
+const invalidItem = computed(() => enabledItems.value.find((item) => {
   const value = values.value[item.id] ?? '0'
   return !/^\d*$/.test(value) || amount(item.id) > (item.max_quantity ?? 1000)
 }))
@@ -331,7 +335,7 @@ async function save() {
   const wasPending = Boolean(submission.value)
   const attempt = submission.value ?? { activity_id: props.config.id, registration_id: row.id, operation_id: newOperationId(),
     expected_version: baseVersion.value, rules_version: rulesVersion.value,
-    items: props.config.score_items.map((item) => ({ score_item_id: item.id, quantity: amount(item.id) })) }
+    items: enabledItems.value.map((item) => ({ score_item_id: item.id, quantity: amount(item.id) })) }
   submission.value = attempt
   persist()
   writing.value = true

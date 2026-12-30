@@ -73,6 +73,9 @@ export const adminApi = {
   drawCandidates: () => request<{ threshold: number; items: Array<{ registration_id: number; display_name: string; number_plate: string; score: number }> }>('/admin/draw/candidates', { auth: true }),
   draw: (activityId: number) => request<DrawResult>(`/admin/draw?activity_id=${activityId}`, { method: 'POST', auth: true }),
   drawResult: () => request<DrawResult>('/admin/draw/result', { auth: true }),
+  cleanupPreview: (scope: CleanupScope) => request<CleanupPreview>('/admin/registration-cleanup/preview', { method: 'POST', auth: true, body: scope }),
+  cleanupReceipt: (activityId: number, operationId: string) => request<{ receipt: CleanupReceipt | null }>(`/admin/registration-cleanup/${operationId}?activity_id=${activityId}`, { auth: true }),
+  cleanupRegistrations: (data: CleanupRequest) => request<CleanupReceipt>('/admin/registration-cleanup', { method: 'POST', auth: true, body: data }),
   config: () => request<Activity>('/admin/config', { auth: true }),
   updateActivity: (data: Partial<Activity>) => request<Activity>('/admin/config/activity', { method: 'PUT', auth: true, body: data }),
   updateTiers: (tiers: RewardTier[]) => request<Activity>('/admin/config/reward-tiers', { method: 'PUT', auth: true, body: tiers }),
@@ -104,3 +107,8 @@ export function newOperationId() {
   const hex = Array.from(bytes, (value) => value.toString(16).padStart(2, '0')).join('')
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-')
 }
+
+export type CleanupScope = { activity_id: number; before_date: string; number_plate: string; include_scored: boolean }
+export type CleanupPreview = CleanupScope & { matched_count: number; registration_count: number; score_count: number; protected_count: number; retained_score_count: number; preview_version: string; items: Array<{ id: number; number_plate: string; registered_at: string; score: number | null }> }
+export type CleanupRequest = CleanupScope & { preview_version: string; operation_id: string; confirmation: string }
+export type CleanupReceipt = { operation_id: string; activity_id: number; deleted_count: number; deleted_score_count: number; registration_ids: number[]; completed_at: string }

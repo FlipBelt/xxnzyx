@@ -18,11 +18,11 @@
       </view>
       <view class="memphis-card memphis-card--yellow">
         <text class="section-label">计分方式</text>
-        <view v-for="item in activity.score_items" :key="item.id" class="rule-row">
+        <view v-for="item in visibleScoreItems" :key="item.id" class="rule-row">
           <text>{{ item.name }}（{{ scoreConditions(item) }}）</text>
           <text class="strong">{{ item.points }}分/个</text>
         </view>
-        <text v-if="!activity.score_items.length" class="memphis-subtitle">暂无计分道具。</text>
+        <text v-if="!visibleScoreItems.length" class="memphis-subtitle">暂无计分道具。</text>
       </view>
       <view v-if="video" class="memphis-card">
         <text class="section-label">示范视频</text>
@@ -44,5 +44,6 @@ import { mediaUrl, type Activity } from '../../services/api'
 import { rewardRange, scoreConditions, useActivityRulesRefresh } from '../../services/activityRules'
 const activity = ref<Activity>()
 const { refreshing, rulesError, refreshRules } = useActivityRulesRefresh(activity, ref('rules'))
+const visibleScoreItems = computed(() => activity.value?.score_items.filter((item) => item.max_quantity !== 0) ?? [])
 const video = computed(() => activity.value?.media_assets.find((asset) => asset.kind === 'video'))
 </script>

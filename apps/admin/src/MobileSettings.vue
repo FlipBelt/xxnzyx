@@ -5,7 +5,7 @@
       <button v-for="entry in groups" :key="entry.id" type="button" class="mobile-list-row" @click="open(entry.id)">
         <span><strong>{{ entry.label }}</strong><small>{{ entry.hint }}</small></span><span aria-hidden="true">›</span>
       </button>
-      <button type="button" class="mobile-list-row mobile-danger" @click="open('danger')">成绩管理 <span aria-hidden="true">›</span></button>
+      <button type="button" class="mobile-list-row mobile-danger" @click="open('danger')">报名与成绩管理 <span aria-hidden="true">›</span></button>
     </div>
     <template v-else>
       <header class="mobile-section-head"><button type="button" class="mobile-link" :disabled="saving" @click="back">‹ 设置</button><h2>{{ groupLabel }}</h2></header>
@@ -41,7 +41,7 @@
       <template v-else-if="group === 'items'">
         <template v-if="!item">
           <button v-for="row in config.score_items" :key="row.id" type="button" class="mobile-list-row" @click="editItem(row)">
-            <span><strong>{{ row.name }}</strong><small>{{ row.points }} 分/件 · {{ row.max_quantity ?? '不限' }}</small></span><span aria-hidden="true">›</span>
+            <span><strong>{{ row.name }}</strong><small>{{ row.max_quantity === 0 ? '已停用 · 前台隐藏' : `${row.points} 分/件 · ${row.max_quantity ?? '不限'}` }}</small></span><span aria-hidden="true">›</span>
           </button>
         </template>
         <form v-else class="mobile-fields" @submit.prevent="saveItem">
@@ -49,6 +49,7 @@
           <label>道具名称<input v-model.trim="item.name" maxlength="80" required /></label>
           <label>分值<input v-model.number="item.points" type="number" inputmode="numeric" min="0" max="1000" required /></label>
           <label class="mobile-checkbox"><input type="checkbox" :checked="item.max_quantity == null" @change="item.max_quantity = ($event.target as HTMLInputElement).checked ? null : 1" /> 不限数量</label>
+          <p class="mobile-status" role="status">{{ item.max_quantity === 0 ? '当前已停用：保存后从前台规则和录分页隐藏；改为大于 0 或不限即可恢复。' : '数量上限设为 0 可停用道具，前台自动隐藏。' }}</p>
           <label v-if="item.max_quantity != null">上限<input v-model.number="item.max_quantity" type="number" inputmode="numeric" min="0" max="1000" required /></label>
           <div class="mobile-form-footer"><button class="mobile-primary" :disabled="saving || !changed">保存道具</button></div>
         </form>
@@ -75,7 +76,7 @@ const groups = computed(() => [
   { id: 'items' as const, label: '计分道具', hint: `${props.config.score_items.length} 项` },
   { id: 'media' as const, label: '移动端素材', hint: '视频、规则图和平台入口' },
 ])
-const groupLabel = computed(() => groups.value.find((entry) => entry.id === group.value)?.label ?? '成绩管理')
+const groupLabel = computed(() => groups.value.find((entry) => entry.id === group.value)?.label ?? '报名与成绩管理')
 const originalItem = computed(() => props.config.score_items.find((entry) => entry.id === item.value?.id))
 const current = computed(() => group.value === 'rules' ? rules.value : group.value === 'tiers' ? tiers.value : item.value)
 const changed = computed(() => current.value !== undefined && JSON.stringify(current.value) !== baseline.value)

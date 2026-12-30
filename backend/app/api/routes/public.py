@@ -69,7 +69,7 @@ async def participant_login(payload: ParticipantAuthRequest, session: DbSession)
 @router.post("/registrations", status_code=status.HTTP_201_CREATED)
 async def create_registration(payload: RegistrationCreate, session: DbSession) -> dict[str, object]:
     validate_channel(payload.channel)
-    activity = await get_activity_by_slug(session, payload.activity_slug)
+    activity = await get_activity_by_slug(session, payload.activity_slug, lock=True)
     activity_id = activity.id
     name, number_plate = payload.name.strip(), payload.number_plate.strip()
     phone = normalize_phone(payload.phone)

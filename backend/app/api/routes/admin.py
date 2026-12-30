@@ -276,7 +276,7 @@ async def create_manual_registration(
     admin: AdminUser = Depends(get_administrator),
 ) -> dict[str, object]:
     """现场数据失联时，由工作人员补录，随后可直接登记成绩。"""
-    activity = await get_current_activity(session)
+    activity = await get_current_activity(session, lock="read")
     activity_id = activity.id
     name = payload.name.strip()
     phone = normalize_phone(payload.phone)
@@ -550,7 +550,7 @@ async def run_draw(
 @router.get("/config")
 async def get_config(session: DbSession, _: AdminUser = Depends(get_current_admin)) -> dict[str, object]:
     activity = await get_current_activity(session)
-    return {**serialize_activity(activity), "rules_version": scoring_rules_version(activity)}
+    return {**serialize_activity(activity, include_disabled_items=True), "rules_version": scoring_rules_version(activity)}
 
 
 @router.put("/config/activity")

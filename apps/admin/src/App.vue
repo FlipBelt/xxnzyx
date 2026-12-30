@@ -140,7 +140,7 @@
             </section>
             <el-button v-if="!desktopFilter && pendingMore" class="retry-button" :loading="pendingLoading" @click="loadPending(true)">查看更多待录分</el-button>
           </section>
-          <section v-if="selectedRegistration && config" class="panel score-panel"><header><div><h3>{{ selectedRegistration.score == null ? '正在录入' : '正在修改' }}：{{ selectedRegistration.name }}（{{ selectedRegistration.number_plate }}）</h3><p>系统会根据有效数量自动计算总分。</p></div></header><el-alert :title="selectedRegistration.score == null ? '只填写现场确认已完全装入且挑战结束未掉落的数量。' : '修改后将覆盖该参赛者当前成绩，并同步用户端成绩与奖励。'" :type="selectedRegistration.score == null ? 'warning' : 'info'" :closable="false" show-icon /><el-table :data="config.score_items"><el-table-column prop="name" label="道具" /><el-table-column label="分值"><template #default="scope">{{ scope.row.points }} 分/个</template></el-table-column><el-table-column label="上限"><template #default="scope">{{ scope.row.max_quantity ?? '不限' }}</template></el-table-column><el-table-column label="有效数量" width="180"><template #default="scope"><el-input-number v-model="scoreForm[scope.row.id]" :min="0" :max="scope.row.max_quantity ?? 100" /></template></el-table-column></el-table><div class="save-score"><strong>预计总分：<b>{{ scorePreview }}</b> 分</strong><el-button class="primary-button" :loading="busy" @click="saveScore">{{ selectedRegistration.score == null ? '保存成绩' : '保存修改' }}</el-button></div></section>
+          <section v-if="selectedRegistration && config" class="panel score-panel"><header><div><h3>{{ selectedRegistration.score == null ? '正在录入' : '正在修改' }}：{{ selectedRegistration.name }}（{{ selectedRegistration.number_plate }}）</h3><p>系统会根据有效数量自动计算总分。</p></div></header><el-alert :title="selectedRegistration.score == null ? '只填写现场确认已完全装入且挑战结束未掉落的数量。' : '修改后将覆盖该参赛者当前成绩，并同步用户端成绩与奖励。'" :type="selectedRegistration.score == null ? 'warning' : 'info'" :closable="false" show-icon /><p v-if="config.score_items.some((item) => item.max_quantity === 0 && (scoreForm[item.id] || 0) > 0)" class="hint">原成绩包含已停用道具，本次保存将其数量计为 0，请核对预计总分。</p><p v-if="!enabledScoreItems.length" class="hint" role="status">当前没有启用的计分道具，请管理员在活动设置中恢复数量上限。</p><el-table :data="enabledScoreItems"><el-table-column prop="name" label="道具" /><el-table-column label="分值"><template #default="scope">{{ scope.row.points }} 分/个</template></el-table-column><el-table-column label="上限"><template #default="scope">{{ scope.row.max_quantity ?? '不限' }}</template></el-table-column><el-table-column label="有效数量" width="180"><template #default="scope"><el-input-number v-model="scoreForm[scope.row.id]" :min="0" :max="scope.row.max_quantity ?? 100" /></template></el-table-column></el-table><div class="save-score"><strong>预计总分：<b>{{ scorePreview }}</b> 分</strong><el-button class="primary-button" :loading="busy" :disabled="!enabledScoreItems.length" @click="saveScore">{{ selectedRegistration.score == null ? '保存成绩' : '保存修改' }}</el-button></div></section>
         </template>
 
         <section v-if="isMobile && section === 'ranking'" class="mobile-rank">
@@ -199,15 +199,17 @@
             </details>
           </template>
           <template #danger>
+            <RegistrationCleanup v-if="currentAdmin" :activity-id="config.id" :activity-title="config.title" :admin-id="currentAdmin.id" @cleared="afterCleanup" />
             <p class="mobile-caption">清空本场已录成绩，保留报名资料。</p>
             <button type="button" class="mobile-link mobile-danger" :disabled="busy" @click="deleteAllScores">清空已录分</button>
           </template>
         </MobileSettings>
         <template v-if="!isMobile && section === 'settings' && config">
           <section class="page-intro"><div><h2>活动设置</h2><p>以下内容保存后立即在用户端和管理端生效。</p></div></section>
+          <RegistrationCleanup v-if="isAdmin && currentAdmin" :activity-id="config.id" :activity-title="config.title" :admin-id="currentAdmin.id" @cleared="afterCleanup" />
           <section class="panel"><header><div><h3>活动基本规则</h3><p>活动名称、状态和通用规则</p></div></header><el-form class="settings-form" label-position="top"><el-form-item label="活动名称"><el-input v-model="config.title" /></el-form-item><el-form-item label="活动状态"><el-select v-model="config.status"><el-option value="draft" label="草稿" /><el-option value="active" label="进行中" /><el-option value="ended" label="已结束" /></el-select></el-form-item><el-form-item label="挑战秒数"><el-input-number v-model="config.challenge_duration_seconds" :min="1" /></el-form-item><el-form-item label="每人挑战次数"><el-input-number v-model="config.challenge_limit" :min="1" /></el-form-item><el-form-item label="最终抽奖门槛"><el-input-number v-model="config.draw_threshold" :min="0" /></el-form-item><el-form-item class="full-span" label="规则文案"><el-input v-model="config.rules_text" type="textarea" :rows="4" /></el-form-item></el-form><el-button class="primary-button" @click="saveActivity">保存基本规则</el-button></section>
           <section class="panel"><header><div><h3>奖励区间</h3><p>分数区间必须从 0 分连续覆盖到最高分</p></div></header><el-table :data="config.reward_tiers"><el-table-column label="最低分"><template #default="scope"><el-input-number v-model="scope.row.min_score" :min="0" /></template></el-table-column><el-table-column label="最高分"><template #default="scope"><el-input-number v-model="scope.row.max_score" :min="0" placeholder="留空代表及以上" /></template></el-table-column><el-table-column label="等级"><template #default="scope"><el-input v-model="scope.row.title" /></template></el-table-column><el-table-column label="奖品"><template #default="scope"><el-input v-model="scope.row.prize_name" /></template></el-table-column></el-table><div class="section-actions spaced"><el-button class="secondary-button" @click="addTier">新增区间</el-button><el-button class="primary-button" @click="saveTiers">保存奖励区间</el-button></div></section>
-          <section class="panel"><header><div><h3>计分道具</h3><p>每一行保存后会立即同步到成绩计算</p></div></header><el-table :data="config.score_items"><el-table-column prop="code" label="编码" width="145" /><el-table-column label="名称"><template #default="scope"><el-input v-model="scope.row.name" /></template></el-table-column><el-table-column label="分值" width="140"><template #default="scope"><el-input-number v-model="scope.row.points" :min="0" /></template></el-table-column><el-table-column label="上限" width="140"><template #default="scope"><el-input-number v-model="scope.row.max_quantity" :min="0" /></template></el-table-column><el-table-column label="操作" width="100"><template #default="scope"><el-button text class="table-action" @click="saveItem(scope.row)">保存</el-button></template></el-table-column></el-table></section>
+          <section class="panel"><header><div><h3>计分道具</h3><p>每行保存后同步到前台；数量上限为 0 时停用并隐藏，留空表示不限</p></div></header><el-table :data="config.score_items"><el-table-column prop="code" label="编码" width="145" /><el-table-column label="状态" width="100"><template #default="scope"><el-tag :type="scope.row.max_quantity === 0 ? 'info' : 'success'">{{ scope.row.max_quantity === 0 ? '已停用' : '启用中' }}</el-tag></template></el-table-column><el-table-column label="名称"><template #default="scope"><el-input v-model="scope.row.name" /></template></el-table-column><el-table-column label="分值" width="140"><template #default="scope"><el-input-number v-model="scope.row.points" :min="0" /></template></el-table-column><el-table-column label="上限" width="140"><template #default="scope"><el-input-number v-model="scope.row.max_quantity" :min="0" /></template></el-table-column><el-table-column label="操作" width="100"><template #default="scope"><el-button text class="table-action" @click="saveItem(scope.row)">保存</el-button></template></el-table-column></el-table></section>
           <section class="panel media-panel"><header><div><h3>移动端素材槽位</h3><p>素材保存在当前 ECS；新版视频和规则图上传后无需重新发布 H5。</p></div></header>
             <el-alert title="视频与竖版规则图统一要求 1080×1920；视频必须为 MP4/H.264。旧素材会保留，但新版移动端只读取以下固定槽位。" type="info" :closable="false" show-icon />
             <div class="media-slot-grid">
@@ -241,6 +243,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import brandLogo from '../../shared/branding/flipbelt.svg'
 import MobileScore from './MobileScore.vue'
 import MobileSettings from './MobileSettings.vue'
+import RegistrationCleanup from './RegistrationCleanup.vue'
 import { adminApi, ApiError, clearAdminToken, hasAdminToken, newOperationId, saveAdminToken, type Admin, type Activity, type Dashboard, type DrawResult, type Leaderboard, type MediaAsset, type Registration, type ScoreItem, type ScoreSubmission } from './services/api'
 import { scoreDrafts } from './services/scoreDrafts'
 import { usePendingRegistrations } from './services/pendingRegistrations'
@@ -253,7 +256,7 @@ const loginError = ref('')
 const loadError = ref('')
 const loadingData = ref(false)
 const loginForm = reactive({ username: '', password: '' })
-const mobileQuery = window.matchMedia('(max-width: 760px)')
+const mobileQuery = window.matchMedia('(max-width: 1100px)')
 const isMobile = ref(mobileQuery.matches), menuOpen = ref(false)
 const menuButton = ref<HTMLButtonElement>(), pageHeading = ref<HTMLElement>()
 const mobileScore = ref<InstanceType<typeof MobileScore>>(), mobileSettings = ref<InstanceType<typeof MobileSettings>>()
@@ -372,7 +375,8 @@ const dashboardBars = computed(() => dashboard.value ? [
   { label: '成绩登记率', value: scoredRate.value, suffix: '%', percentage: scoredRate.value, color: '#10b981' },
   { label: '抽奖资格人数', value: dashboard.value.draw_qualified_count, suffix: ' 人', percentage: dashboard.value.scored_count ? Math.round(dashboard.value.draw_qualified_count / dashboard.value.scored_count * 100) : 0, color: '#f59e0b' },
 ] : [])
-const scorePreview = computed(() => config.value?.score_items.reduce((sum, item) => sum + item.points * (scoreForm[item.id] || 0), 0) ?? 0)
+const enabledScoreItems = computed(() => config.value?.score_items.filter((item) => item.max_quantity !== 0) ?? [])
+const scorePreview = computed(() => enabledScoreItems.value.reduce((sum, item) => sum + item.points * (scoreForm[item.id] || 0), 0) ?? 0)
 
 function syncMediaSlots(assets: MediaAsset[]) { mediaSlots.value = mediaSlotDefinitions.map((definition) => ({ ...definition, ...(assets.find((asset) => asset.kind === definition.kind) || { url: '' }) })) }
 function applyConfig(value: Activity) { config.value = value; syncMediaSlots(value.media_assets) }
@@ -554,7 +558,7 @@ async function saveScore() {
   const row = selectedRegistration.value, activity = config.value
   if (!row || !activity || busy.value) return
   busy.value = true
-  const items = activity.score_items.map((item) => ({ score_item_id: item.id, quantity: scoreForm[item.id] || 0 }))
+  const items = enabledScoreItems.value.map((item) => ({ score_item_id: item.id, quantity: scoreForm[item.id] || 0 }))
   if (desktopAttempt && JSON.stringify(desktopAttempt.items) !== JSON.stringify(items)) {
     ElMessage.warning('上一笔保存结果待确认，请重新查找选手并核对后再修改')
     busy.value = false
@@ -627,6 +631,15 @@ async function runDraw() {
     drawError.value = drawUncertain.value ? '抽奖结果待确认，请先查询结果' : error instanceof Error ? error.message : '抽奖失败'
     if (!isMobile.value) ElMessage.warning(drawError.value)
   } finally { drawBusy.value = false }
+}
+async function afterCleanup() {
+  selectedRegistration.value = undefined
+  desktopAttempt = undefined
+  registrations.value = []
+  leaderboard.value = undefined
+  homeRanking.value = undefined
+  drawCandidates.value = undefined
+  await Promise.all([loadDashboard(), loadPending()])
 }
 async function saveActivity() { if (!config.value) return; try { applyConfig(await adminApi.updateActivity(config.value)); ElMessage.success('活动规则已保存'); await loadAll() } catch (err) { ElMessage.error(err instanceof Error ? err.message : '保存失败') } }
 function addTier() { config.value?.reward_tiers.push({ min_score: 0, max_score: null, title: '新等级', prize_name: '待设置奖品', display_order: (config.value?.reward_tiers.length || 0) + 1 }) }
