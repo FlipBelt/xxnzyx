@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -68,9 +68,9 @@ class ParticipantIdentity(Base):
 class Registration(Base):
     __tablename__ = "registrations"
     __table_args__ = (
-        UniqueConstraint("activity_id", "participant_id", name="uq_registration_activity_participant"),
-        UniqueConstraint("activity_id", "phone_snapshot", name="uq_registration_activity_phone"),
-        UniqueConstraint("activity_id", "number_plate", name="uq_registration_activity_plate"),
+        Index("ix_registration_activity_participant_recent", "activity_id", "participant_id", "created_at"),
+        Index("ix_registration_activity_phone_recent", "activity_id", "phone_snapshot", "created_at"),
+        Index("ix_registration_activity_plate_recent", "activity_id", "number_plate", "created_at"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

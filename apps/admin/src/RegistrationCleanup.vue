@@ -1,6 +1,6 @@
 <template>
   <section class="cleanup-entry" aria-label="历史号码牌管理">
-    <div><h3>历史号码牌</h3><p>活动换场前，按日期释放旧号码牌；当天报名自动保留。</p></div>
+    <div><h3>历史号码牌</h3><p>超过7天的记录不影响报名；确需清理历史报名时，请先备份并核对范围。</p></div>
     <button type="button" class="cleanup-button" @click="open = true">{{ attempt ? '核对上次清理结果' : '管理历史号码牌' }}</button>
     <el-dialog v-model="open" title="清理历史号码牌" class="cleanup-dialog" width="560px" align-center
       :close-on-click-modal="false" :close-on-press-escape="!writing" :show-close="!writing" :before-close="closeDialog">

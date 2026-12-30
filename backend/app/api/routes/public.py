@@ -14,6 +14,7 @@ from app.services.activity import (
     reward_for_score,
     serialize_activity,
 )
+from app.services.registrations import recent_registrations, recover_recent_registration
 from app.services.security import create_access_token
 
 router = APIRouter()
@@ -38,12 +39,6 @@ def registration_result(registration: Registration, *, existing: bool = False) -
     }
 
 
-def verify_registration(registration: Registration, name: str, number_plate: str) -> None:
-    # 恢复必须核对完整报名资料；不再凭手机号签发身份。
-    if registration.name_snapshot != name.strip() or registration.number_plate != number_plate.strip():
-        raise HTTPException(status_code=409, detail="报名资料与已有记录不一致，请联系现场工作人员核对")
-
-
 @router.get("/activity/current")
 async def current_activity(session: DbSession) -> dict[str, object]:
     activity = await get_current_activity(session)
@@ -57,20 +52,17 @@ async def participant_login(payload: ParticipantAuthRequest, session: DbSession)
     phone = normalize_phone(payload.external_id)
     if payload.channel not in {"h5", "dingtalk"} or len(phone) != 11:
         raise HTTPException(status_code=400, detail="请通过H5填写完整报名资料恢复，或联系现场工作人员")
-    registration = await session.scalar(
-        select(Registration).where(Registration.activity_id == activity.id, Registration.phone_snapshot == phone)
+    registration = await recover_recent_registration(
+        session, activity.id, payload.name.strip(), phone, payload.number_plate.strip(),
     )
     if registration is None:
-        raise HTTPException(status_code=404, detail="未找到匹配的报名资料")
-    verify_registration(registration, payload.name, payload.number_plate)
+        raise HTTPException(status_code=404, detail="最近7天内未找到匹配的报名资料，请重新报名")
     return registration_result(registration, existing=True)
 
 
 @router.post("/registrations", status_code=status.HTTP_201_CREATED)
 async def create_registration(payload: RegistrationCreate, session: DbSession) -> dict[str, object]:
     validate_channel(payload.channel)
-    activity = await get_activity_by_slug(session, payload.activity_slug, lock=True)
-    activity_id = activity.id
     name, number_plate = payload.name.strip(), payload.number_plate.strip()
     phone = normalize_phone(payload.phone)
     external_id = payload.external_id.strip()
@@ -81,63 +73,53 @@ async def create_registration(payload: RegistrationCreate, session: DbSession) -
             raise HTTPException(status_code=422, detail="H5身份需与报名手机号一致")
         external_id = phone
 
-    existing = await session.scalar(
-        select(Registration).where(Registration.activity_id == activity_id, Registration.phone_snapshot == phone)
-    )
-    if existing is not None:
-        verify_registration(existing, name, number_plate)
-        return registration_result(existing, existing=True)
-    if activity.status != "active":
-        raise HTTPException(status_code=409, detail="活动当前不可报名")
-    duplicate_plate = await session.scalar(
-        select(Registration).where(Registration.activity_id == activity_id, Registration.number_plate == number_plate)
-    )
-    if duplicate_plate is not None:
-        if duplicate_plate.phone_snapshot == phone:
-            verify_registration(duplicate_plate, name, number_plate)
-            return registration_result(duplicate_plate, existing=True)
-        raise HTTPException(status_code=409, detail="报名资料与已有记录冲突，请联系现场工作人员核对")
-
-    try:
-        identity = await session.scalar(
-            select(ParticipantIdentity).where(
-                ParticipantIdentity.channel == payload.channel, ParticipantIdentity.external_id == external_id
+    for attempt in range(2):
+        try:
+            activity = await get_activity_by_slug(session, payload.activity_slug, lock="write")
+            identity = await session.scalar(
+                select(ParticipantIdentity).where(
+                    ParticipantIdentity.channel == payload.channel, ParticipantIdentity.external_id == external_id
+                )
             )
-        )
-        if identity is None:
-            participant = Participant(name=name, phone=phone)
-            session.add(participant)
-            await session.flush()
-            participant_id = participant.id
-            session.add(ParticipantIdentity(participant_id=participant_id, channel=payload.channel, external_id=external_id))
-        else:
-            participant_id = identity.participant_id
-        registration = Registration(
-            activity_id=activity_id, participant_id=participant_id, name_snapshot=name,
-            phone_snapshot=phone, number_plate=number_plate,
-        )
-        session.add(registration)
-        await session.commit()
-        await session.refresh(registration)
-        return registration_result(registration)
-    except IntegrityError:
-        # 两个并发请求可能同时通过前置查询；数据库唯一约束是最终去重边界。
-        await session.rollback()
-        existing = await session.scalar(
-            select(Registration).where(Registration.activity_id == activity_id, Registration.phone_snapshot == phone)
-        )
-        if existing is not None:
-            verify_registration(existing, name, number_plate)
-            return registration_result(existing, existing=True)
-        raise HTTPException(status_code=409, detail="报名资料与已有记录冲突，请联系现场工作人员核对") from None
+            existing = await recover_recent_registration(
+                session, activity.id, name, phone, number_plate,
+                participant_id=identity.participant_id if identity is not None else None,
+            )
+            if existing is not None:
+                return registration_result(existing, existing=True)
+            if activity.status != "active":
+                raise HTTPException(status_code=409, detail="活动当前不可报名")
+            if identity is None:
+                participant = Participant(name=name, phone=phone)
+                session.add(participant)
+                await session.flush()
+                participant_id = participant.id
+                session.add(ParticipantIdentity(participant_id=participant_id, channel=payload.channel, external_id=external_id))
+            else:
+                participant_id = identity.participant_id
+            registration = Registration(
+                activity_id=activity.id, participant_id=participant_id, name_snapshot=name,
+                phone_snapshot=phone, number_plate=number_plate,
+            )
+            session.add(registration)
+            await session.commit()
+            await session.refresh(registration)
+            return registration_result(registration)
+        except IntegrityError:
+            # 不同活动可能同时创建同一渠道身份；回滚后重新加锁并复用已保存的身份。
+            await session.rollback()
+            if attempt:
+                raise HTTPException(status_code=409, detail="报名暂未保存，请稍后重试") from None
+    raise RuntimeError("registration retry exhausted")
 
 
 @router.get("/me")
 async def get_me(session: DbSession, participant: Participant = Depends(get_current_participant)) -> dict[str, object]:
     activity = await get_current_activity(session)
     registration = await session.scalar(
-        select(Registration)
-        .where(Registration.activity_id == activity.id, Registration.participant_id == participant.id)
+        recent_registrations(activity.id)
+        .where(Registration.participant_id == participant.id)
+        .limit(1)
         .options(selectinload(Registration.score).selectinload(ChallengeScore.details))
     )
     if registration is None:

@@ -23,10 +23,12 @@ def activity_query() -> Select[tuple[Activity]]:
     )
 
 
-async def get_activity_by_slug(session: AsyncSession, slug: str, *, lock: bool = False) -> Activity:
+async def get_activity_by_slug(
+    session: AsyncSession, slug: str, *, lock: Literal["read", "write"] | None = None,
+) -> Activity:
     query = activity_query().where(Activity.slug == slug)
     if lock:
-        query = query.with_for_update(read=True)
+        query = query.with_for_update(read=lock == "read")
     activity = await session.scalar(query)
     if activity is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="活动不存在")
