@@ -132,7 +132,12 @@
 
         <view class="step-actions" @touchstart.stop @touchend.stop>
           <text v-if="successMessage" class="success-message" role="status">{{ successMessage }}</text>
-          <text v-if="error" class="error-message" role="alert">{{ error }}</text>
+          <view v-if="registrationConflict && step.content === 'signup'" class="signup-conflict" role="alert">
+            <text class="signup-conflict__title">报名资料与已有记录不一致</text>
+            <text>你填写的内容已保留。请核对姓名、手机号和号码牌；若号码牌重复使用，请工作人员核对历史报名。</text>
+            <text class="signup-conflict__help">工作人员：活动设置 → 报名与成绩管理 → 历史号码牌。核对后可再次提交。</text>
+          </view>
+          <text v-else-if="error" class="error-message" role="alert">{{ error }}</text>
           <button class="next-button" role="button" tabindex="0" :loading="submitting" :disabled="transitioning || submitting" :aria-disabled="transitioning || submitting" @tap.stop="advance" @keydown="activateOnKey($event, advance)">{{ actionText }}</button>
           <text class="navigation-tip">{{ canGoBack ? '左滑进入下一页 · 右滑返回上一页' : '点击按钮或左滑进入下一页' }}</text>
         </view>
@@ -170,7 +175,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import Taro from '@tarojs/taro'
-import { api, hasToken, mediaUrl, saveToken, type Activity, type Me } from '../../services/api'
+import { api, hasToken, mediaUrl, RequestError, saveToken, type Activity, type Me } from '../../services/api'
 import { rewardRange, scoreConditions, useActivityRulesRefresh } from '../../services/activityRules'
 import GroupQr from '../../components/GroupQr.vue'
 import brandLogo from '../../../../shared/branding/flipbelt.svg'
@@ -203,6 +208,7 @@ const transitioning = ref(false)
 const current = ref(0)
 const transitionDirection = ref<'next' | 'previous' | ''>('')
 const error = ref('')
+const registrationConflict = ref(false)
 const successMessage = ref('')
 const videoFailed = ref(false)
 const videoKey = ref(0)
@@ -245,7 +251,7 @@ const videoUrl = computed(() => {
   return resolved ? `${resolved}${resolved.includes('?') ? '&' : '?'}v=20260908-optimized` : ''
 })
 const videoPosterUrl = computed(() => resolvedMedia('demo_video_poster_portrait'))
-const scoreRuleRows = computed(() => [...(activity.value?.score_items ?? [])]
+const scoreRuleRows = computed(() => [...(activity.value?.score_items ?? [])].filter((item) => item.max_quantity !== 0)
   .sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0)))
 const rewardRuleRows = computed(() => [...(activity.value?.reward_tiers ?? [])]
   .sort((a, b) => b.min_score - a.min_score))
@@ -311,7 +317,7 @@ function retryVideo() {
   videoKey.value += 1
 }
 
-function clearFeedback() { error.value = ''; successMessage.value = '' }
+function clearFeedback() { error.value = ''; registrationConflict.value = false; successMessage.value = '' }
 async function changeStep(next: number, direction: 'next' | 'previous') {
   if (transitioning.value || next < 0 || next >= steps.length) return
   transitioning.value = true
@@ -342,6 +348,7 @@ async function register() {
     error.value = '请填写姓名、11位手机号和本场参赛号码牌。'
     return
   }
+  registrationConflict.value = false
   submitting.value = true
   const isWeapp = Taro.getEnv() === Taro.ENV_TYPE.WEAPP
   const channel = isWeapp ? 'wechat' : 'h5'
@@ -354,6 +361,7 @@ async function register() {
     successMessage.value = result.already_registered ? '已恢复你的本场报名，请继续查看挑战准备。' : '报名已保存，请继续查看挑战准备。'
   } catch (err) {
     const message = err instanceof Error ? err.message : '报名失败，请联系工作人员'
+    registrationConflict.value = err instanceof RequestError && err.status === 409 && message.includes('资料')
     error.value = message
   } finally {
     submitting.value = false
@@ -444,6 +452,9 @@ onMounted(loadActivity)
 </script>
 
 <style lang="scss">
+.signup-conflict { display: grid; gap: 8PX; text-align: left; padding: 16PX; margin-bottom: 12PX; border-left: 3PX solid #973d37; border-radius: 8PX; background: #fcefed; color: #973d37; font-size: 14PX; line-height: 1.6; }
+.signup-conflict__title { font-size: 16PX; font-weight: 700; }.signup-conflict__help { color: #535d59; }
+
 html, body, #app { width: 100%; min-height: 100%; margin: 0; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .flow-page, .flow-page *, .flow-page *::before, .flow-page *::after { box-sizing: border-box; }

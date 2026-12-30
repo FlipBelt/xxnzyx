@@ -23,8 +23,11 @@ def activity_query() -> Select[tuple[Activity]]:
     )
 
 
-async def get_activity_by_slug(session: AsyncSession, slug: str) -> Activity:
-    activity = await session.scalar(activity_query().where(Activity.slug == slug))
+async def get_activity_by_slug(session: AsyncSession, slug: str, *, lock: bool = False) -> Activity:
+    query = activity_query().where(Activity.slug == slug)
+    if lock:
+        query = query.with_for_update(read=True)
+    activity = await session.scalar(query)
     if activity is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="活动不存在")
     return activity
@@ -64,7 +67,7 @@ def public_participant_name(registration: Registration, activity: Activity) -> s
     return f"{registration.number_plate} {mask_name(registration.name_snapshot)}"
 
 
-def serialize_activity(activity: Activity) -> dict[str, object]:
+def serialize_activity(activity: Activity, *, include_disabled_items: bool = False) -> dict[str, object]:
     return {
         "id": activity.id,
         "slug": activity.slug,
@@ -89,7 +92,7 @@ def serialize_activity(activity: Activity) -> dict[str, object]:
                 "display_order": item.display_order,
             }
             for item in sorted(activity.score_items, key=lambda item: item.display_order)
-            if item.is_active
+            if item.is_active and (include_disabled_items or item.max_quantity != 0)
         ],
         "reward_tiers": [
             {
