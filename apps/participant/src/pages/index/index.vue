@@ -63,7 +63,7 @@
             <label>姓名<input v-model="form.name" placeholder="请输入姓名" maxlength="80" /></label>
             <label>手机号<input v-model="form.phone" type="text" inputmode="numeric" placeholder="请输入11位手机号" maxlength="11" /></label>
             <label>参赛号码牌<input v-model="form.number_plate" placeholder="请输入本场参赛号码牌" maxlength="50" /></label>
-            <text class="single-challenge-tip">每人仅可挑战一次</text>
+            <text class="single-challenge-tip">每人7天内仅可挑战一次</text>
           </view>
 
           <view v-else-if="step.content === 'video'" class="media-content" @touchstart.stop @touchend.stop>
@@ -108,7 +108,7 @@
             <text class="status-title">{{ me?.score == null ? '等待成绩登记' : '已找到你的本场成绩' }}</text>
             <text v-if="me?.score == null">完成线下挑战后，向工作人员告知本场参赛号码牌。工作人员登记完成后，可在这里刷新成绩。</text>
             <text v-else>你的成绩已经登记完成，点击下方按钮查看成绩和奖励。</text>
-            <view class="notice-list"><text>挑战结束后掉落的道具不计分</text><text>每人仅可挑战一次</text></view>
+            <view class="notice-list"><text>挑战结束后掉落的道具不计分</text><text>每人7天内仅可挑战一次</text></view>
           </view>
 
           <view v-else class="result-content">
@@ -133,9 +133,9 @@
         <view class="step-actions" @touchstart.stop @touchend.stop>
           <text v-if="successMessage" class="success-message" role="status">{{ successMessage }}</text>
           <view v-if="registrationConflict && step.content === 'signup'" class="signup-conflict" role="alert">
-            <text class="signup-conflict__title">报名资料与已有记录不一致</text>
-            <text>你填写的内容已保留。请核对姓名、手机号和号码牌；若号码牌重复使用，请工作人员核对历史报名。</text>
-            <text class="signup-conflict__help">工作人员：活动设置 → 报名与成绩管理 → 历史号码牌。核对后可再次提交。</text>
+            <text class="signup-conflict__title">报名资料与最近7天内的记录不一致</text>
+            <text>你填写的内容已保留。请核对姓名、手机号和号码牌；超过7天的记录不会阻挡本次报名。</text>
+            <text class="signup-conflict__help">若最近7天内已报名，请使用当时的完整资料继续；信息有误时请现场工作人员核对。</text>
           </view>
           <text v-else-if="error" class="error-message" role="alert">{{ error }}</text>
           <button class="next-button" role="button" tabindex="0" :loading="submitting" :disabled="transitioning || submitting" :aria-disabled="transitioning || submitting" @tap.stop="advance" @keydown="activateOnKey($event, advance)">{{ actionText }}</button>

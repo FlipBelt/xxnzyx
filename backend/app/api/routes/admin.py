@@ -41,6 +41,7 @@ from app.services.activity import (
     leaderboard_entries,
     serialize_activity,
 )
+from app.services.registrations import recover_recent_registration
 from app.services.scoring import (
     ScoreConflictError,
     ScoreValidationError,
@@ -252,21 +253,8 @@ async def get_registration(
 async def recover_manual_registration(
     session: AsyncSession, activity_id: int, name: str, phone: str, number_plate: str,
 ) -> dict[str, object] | None:
-    rows = (await session.scalars(
-        select(Registration)
-        .where(Registration.activity_id == activity_id,
-               or_(Registration.phone_snapshot == phone, Registration.number_plate == number_plate))
-        .options(selectinload(Registration.score).selectinload(ChallengeScore.details))
-    )).all()
-    if not rows:
-        return None
-    if len(rows) == 1 and (rows[0].name_snapshot, rows[0].phone_snapshot, rows[0].number_plate) == (name, phone, number_plate):
-        return registration_payload(rows[0])
-    fields = [label for label, conflict in (
-        ("手机号", any(row.phone_snapshot == phone for row in rows)),
-        ("号码牌", any(row.number_plate == number_plate for row in rows)),
-    ) if conflict]
-    raise HTTPException(status_code=409, detail=f"{'与'.join(fields)}已存在，请核对现有报名")
+    registration = await recover_recent_registration(session, activity_id, name, phone, number_plate)
+    return registration_payload(registration) if registration is not None else None
 
 
 @router.post("/registrations", status_code=status.HTTP_201_CREATED)
@@ -276,7 +264,7 @@ async def create_manual_registration(
     admin: AdminUser = Depends(get_administrator),
 ) -> dict[str, object]:
     """现场数据失联时，由工作人员补录，随后可直接登记成绩。"""
-    activity = await get_current_activity(session, lock="read")
+    activity = await get_current_activity(session, lock="write")
     activity_id = activity.id
     name = payload.name.strip()
     phone = normalize_phone(payload.phone)

@@ -3,7 +3,7 @@
     <view class="memphis-card memphis-card--pink">
       <text class="section-label">第 1 步 / 报名</text>
       <text class="memphis-title">留下你的参赛信息</text>
-      <text class="memphis-subtitle">请填写姓名、11位手机号和本场参赛号码牌。每人仅可挑战一次。</text>
+      <text class="memphis-subtitle">请填写姓名、11位手机号和本场参赛号码牌。每人7天内仅可挑战一次。</text>
     </view>
     <view class="memphis-card">
       <text class="strong">姓名</text>
